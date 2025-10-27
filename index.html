@@ -9,26 +9,28 @@
             margin: 0;
             font-family: "Microsoft YaHei", Arial, sans-serif;
             background-color: #ffffff; 
+            /* overflow: hidden; 可以防止拖曳時出現滾動條，但非必要 */
         }
 
         .header-container {
             background-color: #F8E0D8; 
             width: 100%;
             padding-bottom: 1px; 
-            
-            /* 陰影效果 */
             box-shadow: 0 4px 6px -6px rgba(0, 0, 0, 1); 
         }
 
         .header-content {
-            /* 原 padding: 20px 40px 0 40px; */
-            padding: 10px 40px 0 40px; /* <-- 修改這裡 */
+            padding: 20px 40px 0 40px; 
         }
 
         .site-title {
             margin: 0; 
             font-size: 40px;
             color: #333; 
+            /* 將標題設為相對定位，以便爆炸GIF對齊 */
+            position: relative;
+            /* 增加一個 z-index 確保它在背景之上，但在打火機和爆炸之下 */
+            z-index: 1;
         }
 
         .main-body-text {
@@ -36,12 +38,31 @@
             font-size: 24px;
             font-weight: normal;
             color: #333;
-            
-            /* 原 padding-top: 50px; */
-            padding-top: 25px; /* <-- 修改這裡 */
+            padding-top: 50px; 
+            padding-bottom: 50px; 
+        }
 
-            /* 原 padding-bottom: 50px; */
-            padding-bottom: 25px; /* <-- 修改這裡 */
+        /* --- 以下是新增的 CSS --- */
+
+        /* 打火機的樣式 */
+        #lighter {
+            position: absolute; /* 絕對定位，讓圖片可以自由移動 */
+            bottom: 30px; /* 初始位置在右下角 */
+            right: 30px;
+            width: 80px; /* 設定一個合適的大小 */
+            cursor: grab; /* 滑鼠移上去時顯示為「可抓取」手勢 */
+            user-select: none; /* 防止拖曳時選取到圖片 */
+            z-index: 1000; /* 確保打火機在最上層 */
+        }
+
+        /* 爆炸 GIF 的樣式 */
+        #explosion {
+            position: absolute; /* 絕對定位，以便放在指定位置 */
+            display: none; /* 預設隱藏 */
+            width: 250px; /* 設定爆炸效果的大小 */
+            /* pointer-events: none; 可以防止使用者與爆炸GIF互動 */
+            z-index: 999; /* 層級比標題高，比打火機低一點即可 */
+            user-select: none;
         }
 
     </style>
@@ -61,5 +82,126 @@
     <main class="main-content-area">
     </main>
 
+    <!-- 新增的圖片元素 -->
+    <img id="lighter" src="打火機沒火.png" alt="打火機">
+    <img id="explosion" src="爆炸2.gif" alt="爆炸效果">
+
+
+    <script>
+        // --- 變數定義 ---
+        const lighter = document.getElementById('lighter');
+        const explosion = document.getElementById('explosion');
+        const dropZone = document.querySelector('.site-title'); // 目標區域就是 C4 炸藥的標題
+
+        let isLit = false; // 追蹤打火機是否有火，預設為 false
+        let isDragging = false; // 追蹤是否正在拖曳
+        let offsetX, offsetY; // 用於計算滑鼠在圖片上的相對位置
+
+        // --- 事件監聽器 ---
+
+        // 1. 點擊打火機：切換圖片
+        lighter.addEventListener('click', () => {
+            // 如果正在拖曳中，點擊事件不觸發切換圖片的動作
+            if (isDragging) return;
+
+            isLit = !isLit; // 切換狀態 (true -> false, false -> true)
+            if (isLit) {
+                lighter.src = '打火機有火.png';
+            } else {
+                lighter.src = '打火機沒火.png';
+            }
+        });
+
+        // 2. 按下滑鼠左鍵：準備開始拖曳
+        lighter.addEventListener('mousedown', (e) => {
+            isDragging = false; // 重置拖曳狀態，避免立即觸發 click
+            
+            // 計算滑鼠點擊位置相對於圖片左上角的偏移量
+            offsetX = e.clientX - lighter.offsetLeft;
+            offsetY = e.clientY - lighter.offsetTop;
+
+            // 更改滑鼠樣式
+            lighter.style.cursor = 'grabbing';
+            
+            // 在整個頁面監聽滑鼠移動和放開的事件
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        });
+
+        // 3. 滑鼠移動：執行拖曳
+        function onMouseMove(e) {
+            isDragging = true; // 只要有移動，就確認為拖曳狀態
+
+            // 更新圖片的位置
+            let newX = e.clientX - offsetX;
+            let newY = e.clientY - offsetY;
+            lighter.style.left = `${newX}px`;
+            lighter.style.top = `${newY}px`;
+        }
+
+        // 4. 放開滑鼠左鍵：結束拖曳並檢查是否觸發爆炸
+        function onMouseUp(e) {
+            // 移除監聽，避免不必要的計算
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+
+            // 恢復滑鼠樣式
+            lighter.style.cursor = 'grab';
+
+            // 檢查條件：打火機必須是有火的狀態
+            if (isLit) {
+                // 獲取打火機和目標區域的邊界資訊
+                const lighterRect = lighter.getBoundingClientRect();
+                const dropZoneRect = dropZone.getBoundingClientRect();
+
+                // 判斷打火機是否與目標區域重疊
+                const isOverlapping = !(
+                    lighterRect.right < dropZoneRect.left ||
+                    lighterRect.left > dropZoneRect.right ||
+                    lighterRect.bottom < dropZoneRect.top ||
+                    lighterRect.top > dropZoneRect.bottom
+                );
+
+                // 如果重疊，則觸發爆炸
+                if (isOverlapping) {
+                    triggerExplosion();
+                }
+            }
+        }
+
+        // --- 功能函數 ---
+
+        // 觸發爆炸效果
+        function triggerExplosion() {
+            // 隱藏打火機
+            lighter.style.display = 'none';
+
+            // 計算爆炸 GIF 的位置，使其在 "C4炸藥" 文字上居中
+            const dropZoneRect = dropZone.getBoundingClientRect();
+            // scrollX/scrollY 是為了處理頁面滾動後的位置偏差
+            const explosionX = dropZoneRect.left + window.scrollX + (dropZoneRect.width / 2) - (explosion.width / 2);
+            const explosionY = dropZoneRect.top + window.scrollY + (dropZoneRect.height / 2) - (explosion.height / 2);
+            
+            explosion.style.left = `${explosionX}px`;
+            explosion.style.top = `${explosionY}px`;
+
+            // 顯示並播放爆炸 GIF
+            explosion.style.display = 'block';
+
+            // 4秒後隱藏爆炸 GIF
+            setTimeout(() => {
+                explosion.style.display = 'none';
+                
+                // (可選) 在爆炸結束後，可以讓打火機重新出現
+                // isLit = false;
+                // lighter.src = '打火機沒火.png';
+                // lighter.style.display = 'block';
+                // lighter.style.left = ''; // 清除位置，回到右下角
+                // lighter.style.top = '';
+
+            }, 4000); // 4000 毫秒 = 4 秒
+        }
+
+    </script>
 </body>
 </html>
